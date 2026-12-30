@@ -21,11 +21,11 @@ use {
     crate::{
         option_serializer::OptionSerializer,
         parse_accounts::{
-            parse_legacy_message_accounts, parse_v0_message_accounts, parse_v1_message_accounts,
+            RESERVED_ACCOUNT_KEYS, parse_legacy_message_accounts, parse_v0_message_accounts,
+            parse_v1_message_accounts,
         },
         parse_instruction::parse,
     },
-    agave_reserved_account_keys::ReservedAccountKeys,
     base64::{Engine, prelude::BASE64_STANDARD},
     serde::{Deserialize, Serialize},
     solana_clock::{Slot, UnixTimestamp},
@@ -587,15 +587,13 @@ impl VersionedTransactionWithStatusMeta {
         show_rewards: bool,
     ) -> Result<EncodedTransactionWithStatusMeta, EncodeError> {
         let version = self.validate_version(max_supported_transaction_version)?;
-        let reserved_account_keys = ReservedAccountKeys::new_all_activated();
-
         let account_keys = match &self.transaction.message {
             VersionedMessage::Legacy(message) => parse_legacy_message_accounts(message),
             VersionedMessage::V0(message) => {
                 let loaded_message = LoadedMessage::new_borrowed(
                     message,
                     &self.meta.loaded_addresses,
-                    &reserved_account_keys.active,
+                    &RESERVED_ACCOUNT_KEYS,
                 );
                 parse_v0_message_accounts(&loaded_message)
             }
@@ -851,13 +849,9 @@ impl EncodableWithMeta for v0::Message {
         meta: &TransactionStatusMeta,
     ) -> Self::Encoded {
         if encoding == UiTransactionEncoding::JsonParsed {
-            let reserved_account_keys = ReservedAccountKeys::new_all_activated();
             let account_keys = AccountKeys::new(&self.account_keys, Some(&meta.loaded_addresses));
-            let loaded_message = LoadedMessage::new_borrowed(
-                self,
-                &meta.loaded_addresses,
-                &reserved_account_keys.active,
-            );
+            let loaded_message =
+                LoadedMessage::new_borrowed(self, &meta.loaded_addresses, &RESERVED_ACCOUNT_KEYS);
             UiMessage::Parsed(UiParsedMessage {
                 account_keys: parse_v0_message_accounts(&loaded_message),
                 recent_blockhash: self.recent_blockhash.to_string(),

@@ -2,16 +2,22 @@ pub use solana_transaction_status_client_types::{ParsedAccount, ParsedAccountSou
 use {
     agave_reserved_account_keys::ReservedAccountKeys,
     solana_message::{Message, v0::LoadedMessage},
+    solana_pubkey::Pubkey,
+    std::{collections::HashSet, sync::LazyLock},
 };
 
+/// Reserved account keys, with all of them active. Built once instead of once
+/// for every transaction that gets encoded.
+pub(crate) static RESERVED_ACCOUNT_KEYS: LazyLock<HashSet<Pubkey>> =
+    LazyLock::new(|| ReservedAccountKeys::new_all_activated().active);
+
 pub fn parse_legacy_message_accounts(message: &Message) -> Vec<ParsedAccount> {
-    let reserved_account_keys = ReservedAccountKeys::new_all_activated().active;
     let mut accounts: Vec<ParsedAccount> = vec![];
     for (i, account_key) in message.account_keys.iter().enumerate() {
         accounts.push(ParsedAccount {
             pubkey: account_key.to_string(),
             writable: message
-                .is_maybe_writable_with_reserved_addresses(i, Some(&reserved_account_keys)),
+                .is_maybe_writable_with_reserved_addresses(i, Some(&*RESERVED_ACCOUNT_KEYS)),
             signer: message.is_signer(i),
             source: Some(ParsedAccountSource::Transaction),
         });
@@ -38,13 +44,12 @@ pub fn parse_v0_message_accounts(message: &LoadedMessage) -> Vec<ParsedAccount> 
 }
 
 pub fn parse_v1_message_accounts(message: &solana_message::v1::Message) -> Vec<ParsedAccount> {
-    let reserved_account_keys = ReservedAccountKeys::new_all_activated().active;
     let mut accounts = Vec::with_capacity(message.account_keys.len());
     for (i, account_key) in message.account_keys.iter().enumerate() {
         accounts.push(ParsedAccount {
             pubkey: account_key.to_string(),
             writable: message
-                .is_maybe_writable_with_reserved_addresses(i, Some(&reserved_account_keys)),
+                .is_maybe_writable_with_reserved_addresses(i, Some(&*RESERVED_ACCOUNT_KEYS)),
             signer: message.is_signer(i),
             source: Some(ParsedAccountSource::Transaction),
         });
